@@ -351,6 +351,105 @@ TEST_F(AstrosphericSafety, ParsedFixtureDrivesOverallState)
     EXPECT_EQ(driver->overall(), IPS_ALERT);
 }
 
+// ---------------------------------------------------------------------------
+// Config persistence (offline; uses the isolated INDICONFIG temp file)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+std::string configPath()
+{
+    const char *cfg = getenv("INDICONFIG");
+    return cfg ? cfg : "";
+}
+
+std::string slurp(const std::string &path)
+{
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+} // namespace
+
+// Reading a stored key back makes ISNewText() request a full config save while
+// initProperties() is still loading. DefaultDevice refuses saves during config
+// loading; this pins that down so the saved location and snoop telescope are
+// never overwritten with defaults at startup.
+TEST(AstrosphericConfig, SavedKeyDoesNotClobberOtherSavedSettings)
+{
+    const std::string cfg = configPath();
+    ASSERT_FALSE(cfg.empty());
+    {
+        std::ofstream out(cfg);
+        out << "<INDIDriver>\n"
+               "<newTextVector device='Astrospheric Weather' name='ASTROSPHERIC_API_KEY'>\n"
+               "  <oneText name='API_KEY_VALUE'>offline-test-key-0000</oneText>\n"
+               "</newTextVector>\n"
+               "<newNumberVector device='Astrospheric Weather' name='LOCATION'>\n"
+               "  <oneNumber name='LATITUDE'>10.5</oneNumber>\n"
+               "  <oneNumber name='LONGITUDE'>20.25</oneNumber>\n"
+               "</newNumberVector>\n"
+               "<newTextVector device='Astrospheric Weather' name='TELESCOPE_NAME'>\n"
+               "  <oneText name='TELESCOPE_NAME'>Offline Test Mount</oneText>\n"
+               "</newTextVector>\n"
+               "</INDIDriver>\n";
+    }
+
+    auto driver = std::make_unique<AstrosphericWeather>();
+    // indidriver does this before initProperties(); config lookups key on it.
+    driver->setDeviceName(driver->getDefaultName());
+    ASSERT_TRUE(driver->initProperties());
+
+    auto location = driver->getNumber("LOCATION");
+    ASSERT_TRUE(location.isValid());
+    EXPECT_DOUBLE_EQ(location[0].getValue(), 10.5);
+    EXPECT_DOUBLE_EQ(location[1].getValue(), 20.25);
+
+    auto scope = driver->getText("TELESCOPE_NAME");
+    ASSERT_TRUE(scope.isValid());
+    EXPECT_STREQ(scope[0].getText(), "Offline Test Mount");
+
+    // The real key is never shown to clients, only its masked form.
+    auto key = driver->getText("ASTROSPHERIC_API_KEY");
+    ASSERT_TRUE(key.isValid());
+    EXPECT_STREQ(key[0].getText(), "****0000");
+
+    // Loading must not rewrite the file.
+    const std::string after = slurp(cfg);
+    EXPECT_NE(after.find("10.5"), std::string::npos);
+    EXPECT_NE(after.find("Offline Test Mount"), std::string::npos);
+
+    std::remove(cfg.c_str());
+}
+
+TEST(AstrosphericConfig, ClientLocationIsPersisted)
+{
+    const std::string cfg = configPath();
+    ASSERT_FALSE(cfg.empty());
+    std::remove(cfg.c_str());
+
+    auto driver = std::make_unique<AstrosphericWeather>();
+    // indidriver does this before initProperties(); config lookups key on it.
+    driver->setDeviceName(driver->getDefaultName());
+    ASSERT_TRUE(driver->initProperties());
+
+    double values[] = {12.5, 34.75};
+    char lat[] = "LATITUDE";
+    char lon[] = "LONGITUDE";
+    char *names[] = {lat, lon};
+    ASSERT_TRUE(driver->ISNewNumber(driver->getDeviceName(), "LOCATION", values, names, 2));
+
+    const std::string saved = slurp(cfg);
+    EXPECT_NE(saved.find("LOCATION"), std::string::npos);
+    EXPECT_NE(saved.find("12.5"), std::string::npos);
+    EXPECT_NE(saved.find("34.75"), std::string::npos);
+
+    std::remove(cfg.c_str());
+}
+
 // indidriver ships its own main() for drivers; define the test entry point
 // explicitly so the gtest runner, not the driver loop, is what starts.
 int main(int argc, char **argv)

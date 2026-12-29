@@ -323,6 +323,8 @@ bool AstrosphericWeather::ISNewNumber(const char *dev, const char *name, double 
                       LocationNP[LOCATION_LONGITUDE].getValue());
             forecastValid    = false;
             locationReceived = true;
+            // Persist it like the snoop telescope name, so it survives a restart.
+            saveConfig(true, LocationNP.getName());
             return true;
         }
     }
@@ -489,6 +491,8 @@ bool AstrosphericWeather::ISSnoopDevice(XMLEle *root)
             for (XMLEle *ep = nextXMLEle(root, 1); ep != nullptr; ep = nextXMLEle(root, 0))
             {
                 const char *elemName = findXMLAttValu(ep, "name");
+                if (elemName == nullptr)
+                    continue;
                 if (!strcmp(elemName, "LAT"))       { lat = atof(pcdataXMLEle(ep)); latFound = true; }
                 else if (!strcmp(elemName, "LONG")) { lon = atof(pcdataXMLEle(ep)); lonFound = true; }
             }

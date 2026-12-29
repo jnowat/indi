@@ -23,6 +23,8 @@ turns them into INDI weather parameters and a `WEATHER_STATUS` safety state.
 3. Set the location: **Options > Location** (latitude/longitude), or enter a
    mount name in **Options > Snoop Telescope** to follow its
    `GEOGRAPHIC_COORD`. Ekos also pushes the location when a mount/GPS is active.
+   A location entered by hand is saved to the driver config right away, so it
+   is still there after a restart.
 4. **Options > Mode**: *API Mode* for live data, *Simulated Mode* for testing
    (synthetic values; never use for real observatory safety).
 5. Connect. **Refresh Now** forces an immediate fetch.
