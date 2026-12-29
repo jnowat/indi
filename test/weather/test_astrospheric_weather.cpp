@@ -350,3 +350,11 @@ TEST_F(AstrosphericSafety, ParsedFixtureDrivesOverallState)
     driver->set("WEATHER_WIND_SPEED", 45.0);
     EXPECT_EQ(driver->overall(), IPS_ALERT);
 }
+
+// indidriver ships its own main() for drivers; define the test entry point
+// explicitly so the gtest runner, not the driver loop, is what starts.
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}
